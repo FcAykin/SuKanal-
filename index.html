@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Su Kanalı</title>
+<meta name="claude:search" content="Su Kanalı, Türkçe bir boru döndürme bulmacasıdır. Oyuncu şeffaf boruları çevirip vanayı hedefe bağlar; vana açılır ve su borulardan akar. Açık mavi tonlardadır ve bölümler giderek büyür.">
+<style>
+:root{box-sizing:border-box;color-scheme:light;--bg:#e3f6ff;--ink:#0f4c75;--kare:#c4eafc;--cam:#3b93c4;--ic:#f4fcff;--su:#1ea7f0;
+padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0c2840;--ink:#d8f1ff;--kare:#164264;--cam:#8fd0f5;--ic:#285a7e}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0c2840;--ink:#d8f1ff;--kare:#164264;--cam:#8fd0f5;--ic:#285a7e}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;text-align:center}
+main{max-width:430px;margin:auto;padding:16px}
+h1{font:800 2.3rem ui-rounded,system-ui,sans-serif;margin:4px 0}
+#durum{display:flex;justify-content:space-between;font-weight:600;margin:10px 0}
+#alan{display:grid;gap:0;align-items:start}
+#tahta{display:grid;gap:0}
+.kare{display:block;aspect-ratio:1;min-width:0;margin:0;border:0;padding:0;background:var(--kare);box-shadow:inset 0 0 0 1px var(--bg);cursor:pointer}
+.kare svg{display:block;width:100%;transition:transform .18s}
+.kare:focus-visible,#yenile:focus-visible{outline:3px solid var(--su);outline-offset:1px}
+path{fill:none}
+.dis{stroke:#0b4a86;stroke-width:42}
+.cam{stroke:#4fc3f7;stroke-width:36}
+.ic{stroke:var(--ic);stroke-width:24;opacity:.8}
+.su{stroke:#0a8fe8;stroke-width:28;stroke-dasharray:100 100;stroke-dashoffset:100}
+.parlak{stroke:#fff;stroke-width:6;opacity:.6}
+.flans{fill:#2aa9ee;stroke:#0b4a86;stroke-width:3}
+.hucre{aspect-ratio:1}
+.hucre svg{display:block;width:100%;height:100%}
+#cark{transform-box:fill-box;transform-origin:center;transition:transform .7s}
+.acik #cark{transform:rotate(270deg)}
+#mesaj{min-height:2.4em;font-weight:600}
+#mesaj.kutla{font-size:1.9rem}
+#yenile{font:600 1rem system-ui;padding:12px 20px;border-radius:30px;border:2px solid var(--ink);background:none;color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>Su Kanalı</h1>
+<div id="durum"><span id="bolum"></span><span id="hamle"></span></div>
+<div id="alan"><div class="yan" id="sol"></div><div id="tahta"></div><div class="yan" id="sag"></div></div>
+<p id="mesaj" aria-live="polite"></p>
+<button id="yenile">Bölümü yenile</button>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const YON=[[1,-1,0],[2,0,1],[4,1,0],[8,0,-1]];
+const ters=b=>({1:4,2:8,4:1,8:2})[b];
+const don=m=>((m<<1)|(m>>3))&15;
+const rast=n=>Math.floor(Math.random()*n);
+const bekle=ms=>new Promise(r=>setTimeout(r,ms));
+let bolum=1,hamle=0,n,kareler,giris,cikis,kilit,oyun=0;
+try{bolum=+localStorage.getItem('sukanali')||1}catch(e){}
+
+function yolBul(){
+  const gor=new Set();
+  function git(r,c,gelen,yol){
+    gor.add(r*n+c);
+    for(const [b,dr,dc] of [...YON].sort(()=>Math.random()-.5)){
+      if(b===gelen)continue;
+      const y=[...yol,{i:r*n+c,m:gelen|b}];
+      if(b===2&&c===n-1&&r===cikis)return y;
+      const a=r+dr,d=c+dc;
+      if(a<0||d<0||a>=n||d>=n||gor.has(a*n+d))continue;
+      const s=git(a,d,ters(b),y);
+      if(s)return s;
+    }
+    return null;
+  }
+  return git(giris,0,8,[]);
+}
+
+// Vanadan hedefe kadar bağlı hattı döndürür, bağlantı yoksa null
+function hat(){
+  let r=giris,c=0,g=8;
+  const liste=[],gor=new Set();
+  while(r>=0&&c>=0&&r<n&&c<n){
+    const i=r*n+c;
+    if(gor.has(i)||!(kareler[i].m&g))return null;
+    gor.add(i);liste.push({i,g});
+    const b=kareler[i].m&~g;
+    if(b===2&&c===n-1&&r===cikis)return liste;
+    const y=YON.find(v=>v[0]===b);
+    r+=y[1];c+=y[2];g=ters(b);
+  }
+  return null;
+}
+
+async function akit(liste){
+  kilit=true;
+  const no=oyun;
+  $('mesaj').textContent='Vana açılıyor…';
+  $('sol').classList.add('acik');
+  await bekle(800);
+  if(no!==oyun)return;
+  $('giris').animate([{strokeDashoffset:100},{strokeDashoffset:0}],{duration:300,fill:'forwards'});
+  await bekle(300);
+  for(const {i,g} of liste){
+    if(no!==oyun)return;
+    const k=kareler[i];
+    let bas=1;for(let t=0;t<k.tur%4;t++)bas=don(bas);
+    const su=k.el.querySelector('.su');
+    su.animate([{strokeDashoffset:bas===g?100:-100},{strokeDashoffset:0}],{duration:230,fill:'forwards'});
+    await bekle(230);
+  }
+  if(no!==oyun)return;
+  $('cikis').animate([{strokeDashoffset:100},{strokeDashoffset:0}],{duration:250,fill:'forwards'});
+  $('hedef').setAttribute('fill','#0a8fe8');
+  $('mesaj').textContent='Tebrikler! 🎉';
+  $('mesaj').className='kutla';
+  await bekle(2200);
+  if(no!==oyun)return;
+  bolum++;
+  try{localStorage.setItem('sukanali',bolum)}catch(e){}
+  kur();
+}
+
+function kur(){
+  oyun++;kilit=false;hamle=0;
+  n=bolum<3?4:bolum<7?5:6;
+  giris=rast(n);cikis=rast(n);
+  const yol=yolBul();
+  const maskeler=Array.from({length:n*n},()=>Math.random()<.5?5:3);
+  yol.forEach(p=>maskeler[p.i]=p.m);
+  $('tahta').style.gridTemplateColumns=`repeat(${n},1fr)`;
+  $('tahta').innerHTML='';
+  kareler=maskeler.map((m,i)=>{
+    const duz=m===5||m===10,tur=rast(4);
+    let cur=duz?5:3;
+    for(let t=0;t<tur;t++)cur=don(cur);
+    const d=duz?'M50 0V100':'M50 0Q50 50 100 50';
+    const el=document.createElement('button');
+    el.className='kare';
+    el.setAttribute('aria-label',`${duz?'Düz':'Köşe'} boru, satır ${Math.floor(i/n)+1}, sütun ${i%n+1}`);
+    el.innerHTML=`<svg viewBox="0 0 100 100" style="transform:rotate(${tur*90}deg)">${boru(d)}${flans(50,0)}${duz?flans(50,91):flans(91,50,true)}</svg>`;
+    const k={m:cur,el,tur};
+    el.onclick=()=>{
+      if(kilit)return;
+      dondur(k);
+      $('hamle').textContent='Hamle: '+(++hamle);
+      const l=hat();
+      if(l)akit(l);
+    };
+    $('tahta').append(el);
+    return k;
+  });
+  while(hat())dondur(kareler[yol[0].i]);
+  $('alan').style.gridTemplateColumns=`minmax(0,1fr) minmax(0,${n}fr) minmax(0,1fr)`;
+  const satirlar=(id,satir,svg)=>{
+    $(id).innerHTML=Array.from({length:n},(_,r)=>`<div class="hucre">${r===satir?svg:''}</div>`).join('');
+  };
+  satirlar('sol',giris,`<svg viewBox="0 0 100 100" aria-label="Vana">${boru('M10 50H100','giris')}${flans(9,50,true)}${flans(91,50,true)}<rect x="43" y="16" width="14" height="20" fill="#f5b51b" stroke="#8a5200" stroke-width="3"/><g id="cark" fill="none" stroke="#f5b51b" stroke-width="7"><circle cx="50" cy="18" r="14"/><path d="M36 18H64M50 4V32"/></g></svg>`);
+  satirlar('sag',cikis,`<svg viewBox="0 0 100 100" aria-label="Su deposu">${boru('M0 50H30','cikis')}${flans(0,50,true)}<path id="hedef" fill="var(--ic)" stroke="#0b4a86" stroke-width="6" d="M42 12H76L96 32V68L76 88H42L22 68V32Z"/></svg>`);
+  $('sol').classList.remove('acik');
+  $('bolum').textContent='Bölüm '+bolum;
+  $('hamle').textContent='Hamle: 0';
+  $('mesaj').className='';
+  $('mesaj').textContent='Boruları çevirip vanayı su deposuna bağla.';
+}
+function boru(d,id){
+  return ['dis','cam','ic','su','parlak'].map(s=>`<path class="${s}" ${s==='su'&&id?`id="${id}"`:''} pathLength="100" d="${d}"/>`).join('');
+}
+// bağlantı bileziği: dik=true ise yatay borunun ucu
+function flans(x,y,dik){
+  const w=dik?9:52,h=dik?52:9;
+  const sol=dik?x:x-26;
+  const ust=dik?y-26:Math.min(91,y);
+  return `<rect class="flans" x="${sol}" y="${ust}" width="${w}" height="${h}" rx="2"/>`;
+}
+function dondur(k){
+  k.m=don(k.m);k.tur++;
+  k.el.firstChild.style.transform=`rotate(${k.tur*90}deg)`;
+}
+$('yenile').onclick=kur;
+kur();
+</script>
+</body>
+</html>
